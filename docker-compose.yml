@@ -1,6 +1,6 @@
 services:
   cassandra-node1:
-    image: cassandra:latest
+    image: cassandra:3.11
     container_name: cassandra-node1
     ports:
       - "9042:9042"
@@ -8,16 +8,14 @@ services:
       - CASSANDRA_CLUSTER_NAME=HouseRentingCluster
       - CASSANDRA_ENDPOINT_SNITCH=GossipingPropertyFileSnitch
       - JVM_OPTS=-Xms512M -Xmx512M
-    mem_limit: 1g
 
   cassandra-node2:
-    image: cassandra:latest
+    image: cassandra:3.11
     container_name: cassandra-node2
     environment:
       - CASSANDRA_SEEDS=cassandra-node1
       - CASSANDRA_CLUSTER_NAME=HouseRentingCluster
       - CASSANDRA_ENDPOINT_SNITCH=GossipingPropertyFileSnitch
       - JVM_OPTS=-Xms512M -Xmx512M
-    mem_limit: 1g
     depends_on:
       - cassandra-node1

@@ -8,9 +8,9 @@ print("Connecting to Cassandra for Stress Tests...")
 cluster = Cluster(['127.0.0.1'], port=9042)
 session = cluster.connect('house_renting')
 
-# --- TEST VERİSİ HAZIRLIĞI ---
+# --- TEST DATA PREPARATION ---
 def setup_test_houses(num_houses=50):
-    """Testlerin çalışabilmesi için sisteme geçici evler ekler."""
+    """Adds temporary houses to the system for the tests to run."""
     print(f"\n[SETUP] Adding {num_houses} test houses to the database...")
     for i in range(num_houses):
         house_id = uuid.uuid4()
@@ -26,7 +26,7 @@ def stress_test_1():
     print(">>> STARTING STRESS TEST 1: Rapid Requests (100 rapid reads)")
     start_time = time.time()
     
-    # Bir istemci çok hızlı bir şekilde 100 kez veritabanını okur
+    # A single client reads the database 100 times very rapidly
     for _ in range(100):
         session.execute("SELECT * FROM houses LIMIT 10")
         
@@ -37,14 +37,14 @@ def stress_test_1():
 def random_client_worker(client_name):
     """Client thread performing random actions."""
     actions = ['read_houses', 'read_reservations', 'failed_booking']
-    for _ in range(10): # Her istemci 10 rastgele işlem yapar
+    for _ in range(10): # Each client performs 10 random actions
         action = random.choice(actions)
         if action == 'read_houses':
             session.execute("SELECT * FROM houses LIMIT 5")
         elif action == 'read_reservations':
             session.execute("SELECT * FROM reservations LIMIT 5")
         elif action == 'failed_booking':
-            # Bilerek sahte/hatalı bir ID ile rezervasyon dener (Hata yakalama testi)
+            # Intentionally tries to book with a fake/invalid ID (Error handling test)
             fake_id = uuid.uuid4()
             session.execute("SELECT * FROM houses WHERE house_id = %s", (fake_id,))
             
@@ -56,14 +56,14 @@ def stress_test_2():
     start_time = time.time()
     
     threads = []
-    # 3 farklı client (thread) oluştur
+    # Create 3 different client threads
     for i in range(3):
         t = threading.Thread(target=random_client_worker, args=(f"Client-{i+1}",))
         threads.append(t)
         t.start()
         
     for t in threads:
-        t.join() # Tüm thread'lerin bitmesini bekle
+        t.join() # Wait for all threads to finish
         
     end_time = time.time()
     print(f">>> TEST 2 COMPLETED in {end_time - start_time:.4f} seconds.\n")
@@ -76,12 +76,12 @@ def booking_worker(client_name, available_houses):
     for house_row in available_houses:
         house_id = house_row.house_id
         
-        # Lightweight Transaction (LWT) ile çakışmaları önleyerek rezervasyon yapma
-        # Sadece ev hala True ise (is_available) rezerve et.
+        # Making reservations preventing conflicts using Lightweight Transactions (LWT).
+        # Only reserve if the house is still available (is_available = True).
         query = "UPDATE houses SET is_available = False WHERE house_id = %s IF is_available = True"
         result = session.execute(query, (house_id,))
         
-        # result.one()[0] -> '[applied]' sütunudur. Eğer True dönerse ev bu client'a verilmiştir.
+        # result.one()[0] is the '[applied]' column. If True, the house was assigned to this client.
         if result.one()[0]: 
             res_id = uuid.uuid4()
             session.execute(
@@ -94,7 +94,7 @@ def stress_test_3():
     """Stress Test 3: Immediate occupancy of all seats/reservations on 2 clients."""
     print(">>> STARTING STRESS TEST 3: Immediate Occupancy Race (2 Clients)")
     
-    # Boşta olan tüm evleri çek
+    # Fetch all currently available houses
     rows = session.execute("SELECT house_id FROM houses WHERE is_available = True ALLOW FILTERING")
     available_houses = list(rows)
     print(f"Total available houses for the race: {len(available_houses)}")
@@ -103,7 +103,7 @@ def stress_test_3():
         print("No available houses to run Test 3. Please run setup first.")
         return
 
-    # İki ayrı istemciyi aynı anda aynı ev listesine saldırtıyoruz
+    # Unleashing two separate clients simultaneously on the same list of houses
     thread_a = threading.Thread(target=booking_worker, args=("Client-A", available_houses))
     thread_b = threading.Thread(target=booking_worker, args=("Client-B", available_houses))
     
@@ -115,11 +115,11 @@ def stress_test_3():
     
     print(">>> TEST 3 COMPLETED.")
     print(f"Results -> Client-A booked: {test3_results['Client-A']} houses | Client-B booked: {test3_results['Client-B']} houses")
-    print("Notice that BOTH clients successfully got reservations, preventing a monopoly!\n")
+    print("Notice that BOTH clients successfully got reservations, proving fair lock management!\n")
 
-# --- ÇALIŞTIRMA ---
+# --- EXECUTION ---
 if __name__ == "__main__":
-    setup_test_houses(20) # 20 tane boş ev ekle
+    setup_test_houses(20) # Add 20 available test houses
     time.sleep(1)
     
     stress_test_1()

@@ -1,36 +1,3 @@
-from cassandra.cluster import Cluster
-
-# Connecting to node1
-cluster = Cluster(['127.0.0.1'], port=9042)
-session = cluster.connect()
-
-# Creating a database with replication factor of 3 since there are 3 nodes in the cluster
-session.execute("""
-    CREATE KEYSPACE IF NOT EXISTS house_renting 
-    WITH replication = {'class': 'SimpleStrategy', 'replication_factor': '3'}
-""")
-session.set_keyspace('house_renting')
-
-# Table for houses and reservations
-session.execute("""
-    CREATE TABLE IF NOT EXISTS houses (
-        house_id UUID PRIMARY KEY,
-        address TEXT,
-        is_available BOOLEAN
-    )
-""")
-
-session.execute("""
-    CREATE TABLE IF NOT EXISTS reservations (
-        reservation_id UUID PRIMARY KEY,
-        house_id UUID,
-        user_name TEXT,
-        date TEXT
-    )
-""")
-print("Database and tables are ready")
-
-
 import uuid
 from datetime import datetime
 from cassandra.cluster import Cluster
@@ -67,12 +34,21 @@ session.execute("""
 """)
 print("Database and tables are ready!\n")
 
-# Add a sample house to the system for testing purposes
-sample_house_id = uuid.uuid4()
-session.execute(
-    "INSERT INTO houses (house_id, address, is_available) VALUES (%s, %s, %s) IF NOT EXISTS",
-    (sample_house_id, "Poznan City Center - 2 Bedroom Apartment", True)
-)
+# Add sample houses to the system for testing purposes
+sample_houses = [
+    "Poznan City Center - 2 Bedroom Apartment",
+    "Stary Rynek Studio",
+    "Warta River View Apartment",
+    "Jezyce Cozy Flat",
+    "Malta Lake Luxury Villa"
+]
+
+print("Populating the database with available houses...")
+for address in sample_houses:
+    session.execute(
+        "INSERT INTO houses (house_id, address, is_available) VALUES (%s, %s, %s)",
+        (uuid.uuid4(), address, True)
+    )
 
 # --- CORE FUNCTIONALITIES (CRUD) ---
 
@@ -93,7 +69,7 @@ def make_reservation():
     # 2. Reserve the house
     reservation_id = uuid.uuid4()
     
-    # Insert the reservation record [cite: 19]
+    # Insert the reservation record
     session.execute(
         "INSERT INTO reservations (reservation_id, house_id, user_name, date) VALUES (%s, %s, %s, %s)",
         (reservation_id, available_house.house_id, user_name, date)
@@ -108,7 +84,6 @@ def make_reservation():
     print(f"Success! The house at '{available_house.address}' has been reserved for you.")
     print(f"Reservation ID (Keep this for updates): {reservation_id}")
 
-
 def update_reservation():
     """Updates the date of an existing reservation."""
     print("\n--- UPDATE RESERVATION ---")
@@ -117,7 +92,7 @@ def update_reservation():
     
     try:
         res_id = uuid.UUID(res_id_str)
-        # Find and update the reservation [cite: 19]
+        # Find and update the reservation
         session.execute(
             "UPDATE reservations SET date = %s WHERE reservation_id = %s",
             (new_date, res_id)
@@ -126,11 +101,10 @@ def update_reservation():
     except ValueError:
         print("Invalid ID format. Please try again.")
 
-
 def view_reservations():
     """Displays all reservations and the users who made them."""
     print("\n--- CURRENT RESERVATIONS ---")
-    # Fetch and display entries [cite: 20]
+    # Fetch and display entries
     rows = session.execute("SELECT reservation_id, user_name, date FROM reservations")
     
     count = 0
@@ -140,7 +114,6 @@ def view_reservations():
         
     if count == 0:
         print("There are no reservations in the system yet.")
-
 
 # --- CONSOLE MENU ---
 def main_menu():
